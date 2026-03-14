@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Weapon Evolution Arena</title>
+<style>
+body{margin:0;background:#0b0b0b;overflow:hidden;font-family:sans-serif;color:white}
+#ui{
+position:absolute;
+top:10px;
+left:10px;
+background:rgba(0,0,0,.4);
+padding:10px;
+border-radius:8px;
+}
+button{margin:4px;padding:6px}
+</style>
+</head>
+
+<body>
+
+<canvas id="game"></canvas>
+
+<div id="ui">
+<div id="stats"></div>
+<div id="upgrade"></div>
+</div>
+
+<script>
+
+const canvas = document.getElementById("game")
+const ctx = canvas.getContext("2d")
+
+canvas.width = window.innerWidth
+canvas.height = window.innerHeight
+
+let keys={}
+let mouse={x:0,y:0}
+
+document.addEventListener("keydown",e=>keys[e.key]=true)
+document.addEventListener("keyup",e=>keys[e.key]=false)
+
+canvas.addEventListener("mousemove",e=>{
+mouse.x=e.clientX
+mouse.y=e.clientY
+})
+
+/* PLAYER */
+
+let player={
+x:canvas.width/2,
+y:canvas.height/2,
+speed:4,
+size:15,
+hp:100,
+xp:0,
+level:1,
+weapon:"orb",
+weaponLevel:1
+}
+
+/* ARRAYS */
+
+let enemies=[]
+let bullets=[]
+let particles=[]
+
+/* WEAPON DATA */
+
+const weapons={
+orb:{speed:7,damage:6,rate:400},
+laser:{speed:12,damage:4,rate:100},
+shotgun:{speed:8,damage:5,rate:600,spread:5},
+lightning:{speed:15,damage:8,rate:500},
+blackhole:{speed:4,damage:15,rate:1200}
+}
+
+/* ENEMY SPAWN */
+
+function spawnEnemy(){
+
+let types=["chaser","tank","shooter"]
+
+let type=types[Math.floor(Math.random()*types.length)]
+
+let enemy={
+x:Math.random()*canvas.width,
+y:Math.random()*canvas.height,
+type:type,
+size:14,
+hp:20,
+speed:1.5
+}
+
+if(type=="tank"){enemy.hp=60;enemy.speed=.8}
+if(type=="shooter"){enemy.speed=1}
+
+enemies.push(enemy)
+
+}
+
+setInterval(spawnEnemy,1000)
+
+/* BOSS */
+
+function spawnBoss(){
+
+enemies.push({
+x:Math.random()*canvas.width,
+y:Math.random()*canvas.height,
+type:"boss",
+size:40,
+hp:400,
+speed:.7
+})
+
+}
+
+function shoot(){
+
+let weapon=weapons[player.weapon]
+
+let dx=mouse.x-player.x
+let dy=mouse.y-player.y
+let dist=Math.hypot(dx,dy)
+
+dx/=dist
+dy/=dist
+
+if(player.weapon=="shotgun"){
+
+for(let i=0;i<weapon.spread;i++){
+
+let angle=(Math.random()-.5)*.5
+let vx=dx*Math.cos(angle)-dy*Math.sin(angle)
+let vy=dx*Math.sin(angle)+dy*Math.cos(angle)
+
+bullets.push({
+x:player.x,
+y:player.y,
+dx:vx*weapon.speed,
+dy:vy*weapon.speed,
+damage:weapon.damage
+})
+
+}
+
+}else{
+
+bullets.push({
+x:player.x,
+y:player.y,
+dx:dx*weapon.speed,
+dy:dy*weapon.speed,
+damage:weapon.damage
+})
+
+}
+
+}
+
+let shootTimer=setInterval(shoot,weapons.orb.rate)
+
+/* PARTICLES */
+
+function createParticles(x,y){
+
+for(let i=0;i<6;i++){
+
+particles.push({
+x:x,
+y:y,
+dx:(Math.random()-.5)*4,
+dy:(Math.random()-.5)*4,
+life:30
+})
+
+}
+
+}
+
+/* PLAYER MOVE */
+
+function movePlayer(){
+
+if(keys["w"])player.y-=player.speed
+if(keys["s"])player.y+=player.speed
+if(keys["a"])player.x-=player.speed
+if(keys["d"])player.x+=player.speed
+
+}
+
+/* ENEMY AI */
+
+function updateEnemies(){
+
+for(let e of enemies){
+
+let dx=player.x-e.x
+let dy=player.y-e.y
+let dist=Math.hypot(dx,dy)
+
+if(e.type=="chaser"||e.type=="tank"||e.type=="boss"){
+
+e.x+=dx/dist*e.speed
+e.y+=dy/dist*e.speed
+
+}
+
+if(dist<player.size+e.size){
+player.hp-=.2
+}
+
+}
+
+}
+
+/* BULLETS */
+
+function updateBullets(){
+
+for(let b of bullets){
+
+b.x+=b.dx
+b.y+=b.dy
+
+}
+
+}
+
+/* COLLISIONS */
+
+function collisions(){
+
+for(let b of bullets){
+
+for(let e of enemies){
+
+let d=Math.hypot(b.x-e.x,b.y-e.y)
+
+if(d<e.size){
+
+e.hp-=b.damage
+b.dead=true
+createParticles(e.x,e.y)
+
+if(e.hp<=0){
+
+player.xp+=10
+e.dead=true
+
+}
+
+}
+
+}
+
+}
+
+bullets=bullets.filter(b=>!b.dead)
+enemies=enemies.filter(e=>!e.dead)
+
+}
+
+/* LEVEL SYSTEM */
+
+function levelCheck(){
+
+if(player.xp>=player.level*40){
+
+player.xp=0
+player.level++
+
+if(player.level%5==0)spawnBoss()
+
+showUpgrades()
+
+}
+
+}
+
+/* UPGRADES */
+
+function showUpgrades(){
+
+const div=document.getElementById("upgrade")
+div.innerHTML=""
+
+let options=["weapon","speed","health","mutation"]
+
+options.forEach(o=>{
+
+let btn=document.createElement("button")
+btn.innerText=o
+
+btn.onclick=()=>{
+
+if(o=="speed")player.speed+=1
+if(o=="health")player.hp+=25
+
+if(o=="weapon"){
+
+let list=["laser","shotgun","lightning","blackhole"]
+player.weapon=list[Math.floor(Math.random()*list.length)]
+
+clearInterval(shootTimer)
+shootTimer=setInterval(shoot,weapons[player.weapon].rate)
+
+}
+
+if(o=="mutation"){
+
+weapons[player.weapon].damage+=3
+weapons[player.weapon].rate*=.9
+
+clearInterval(shootTimer)
+shootTimer=setInterval(shoot,weapons[player.weapon].rate)
+
+}
+
+div.innerHTML=""
+
+}
+
+div.appendChild(btn)
+
+})
+
+}
+
+/* DRAWING */
+
+function drawArena(){
+
+ctx.strokeStyle="#1c1c1c"
+
+for(let x=0;x<canvas.width;x+=60){
+ctx.beginPath()
+ctx.moveTo(x,0)
+ctx.lineTo(x,canvas.height)
+ctx.stroke()
+}
+
+for(let y=0;y<canvas.height;y+=60){
+ctx.beginPath()
+ctx.moveTo(0,y)
+ctx.lineTo(canvas.width,y)
+ctx.stroke()
+}
+
+}
+
+function drawPlayer(){
+
+ctx.fillStyle="cyan"
+ctx.beginPath()
+ctx.arc(player.x,player.y,player.size,0,Math.PI*2)
+ctx.fill()
+
+}
+
+function drawEnemies(){
+
+for(let e of enemies){
+
+if(e.type=="tank")ctx.fillStyle="purple"
+else if(e.type=="shooter")ctx.fillStyle="orange"
+else if(e.type=="boss")ctx.fillStyle="red"
+else ctx.fillStyle="lime"
+
+ctx.beginPath()
+ctx.arc(e.x,e.y,e.size,0,Math.PI*2)
+ctx.fill()
+
+}
+
+}
+
+function drawBullets(){
+
+ctx.fillStyle="yellow"
+
+for(let b of bullets){
+
+ctx.beginPath()
+ctx.arc(b.x,b.y,4,0,Math.PI*2)
+ctx.fill()
+
+}
+
+}
+
+function drawParticles(){
+
+ctx.fillStyle="white"
+
+for(let p of particles){
+
+p.x+=p.dx
+p.y+=p.dy
+p.life--
+
+ctx.fillRect(p.x,p.y,2,2)
+
+}
+
+particles=particles.filter(p=>p.life>0)
+
+}
+
+function drawUI(){
+
+document.getElementById("stats").innerHTML=
+"HP: "+Math.floor(player.hp)+
+"<br>Level: "+player.level+
+"<br>XP: "+player.xp+
+"<br>Weapon: "+player.weapon
+
+}
+
+/* GAME LOOP */
+
+function game(){
+
+ctx.clearRect(0,0,canvas.width,canvas.height)
+
+drawArena()
+
+movePlayer()
+updateEnemies()
+updateBullets()
+
+collisions()
+levelCheck()
+
+drawPlayer()
+drawEnemies()
+drawBullets()
+drawParticles()
+
+drawUI()
+
+if(player.hp>0){
+
+requestAnimationFrame(game)
+
+}else{
+
+ctx.fillStyle="white"
+ctx.font="60px sans-serif"
+ctx.fillText("GAME OVER",canvas.width/2-180,canvas.height/2)
+
+}
+
+}
+
+game()
+
+</script>
+
+</body>
+</html>
